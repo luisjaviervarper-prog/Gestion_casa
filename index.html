@@ -248,13 +248,14 @@
     <div class="sub">Horas, vacaciones y pagos de la limpieza</div>
 
     <div id="lockSetup" class="lockbox" style="display:none">
-      <p class="muted">Crea un PIN de respaldo. Después podrás activar la huella para entrar sin escribirlo.</p>
+      <p class="muted">Crea un PIN de respaldo. Después podrás activar la huella para entrar sin escribirlo. Si lo prefieres, puedes entrar siempre directamente, sin PIN ni huella.</p>
       <label class="field">Nuevo PIN (4-6 dígitos)</label>
       <input type="password" id="pinNew" inputmode="numeric" maxlength="6" placeholder="••••">
       <label class="field">Repite el PIN</label>
       <input type="password" id="pinNew2" inputmode="numeric" maxlength="6" placeholder="••••">
       <div class="err" id="pinSetupErr"></div>
       <button class="btn" id="btnSavePin">Guardar PIN</button>
+      <button class="btn-outline" id="btnNoLock">🚪 Entrar sin PIN ni huella</button>
     </div>
 
     <div id="lockUnlock" class="lockbox" style="display:none">
@@ -358,7 +359,7 @@
     <div class="section-title">Seguridad</div>
     <div class="card">
       <button class="btn-outline" id="btnFpToggle">Activar huella</button>
-      <button class="btn-outline" id="btnResetPin">Cambiar PIN</button>
+      <button class="btn-outline" id="btnResetPin">Cambiar PIN / sin bloqueo</button>
     </div>
 
     <div class="section-title">Copia de seguridad</div>
@@ -371,7 +372,7 @@
       <input type="file" id="importFile" accept=".json,.txt,application/json,text/plain,application/octet-stream" style="display:none">
       <p class="muted" style="margin-bottom:0">Para importar desde WhatsApp: abre el archivo de la copia en el chat, guárdalo (Descargas/Archivos) y después pulsa «Importar copia».</p>
     </div>
-    <div class="muted" style="text-align:center; margin-top:18px">Gestión Casa · v1.2</div>
+    <div class="muted" style="text-align:center; margin-top:18px">Gestión Casa · v1.3</div>
   </div>
 </section>
 
@@ -1042,7 +1043,14 @@ function refresh(){
 /* =====================================================================
    BLOQUEO: PIN (hash SHA-256 + sal) + huella/cara (WebAuthn, local)
    ===================================================================== */
-const K_SALT = LS + 'pin_salt', K_HASH = LS + 'pin_hash', K_CRED = LS + 'webauthn_id';
+const K_SALT = LS + 'pin_salt', K_HASH = LS + 'pin_hash', K_CRED = LS + 'webauthn_id', K_NOLOCK = LS + 'no_lock';
+const isNoLock = () => localStorage.getItem(K_NOLOCK) === '1';
+function updateLockButtons(){
+  const nl = isNoLock();
+  document.getElementById('btnLock').style.display = nl ? 'none' : '';
+  document.getElementById('btnFpToggle').style.display = nl ? 'none' : '';
+  document.getElementById('btnResetPin').textContent = nl ? '🔑 Activar PIN / huella' : 'Cambiar PIN / sin bloqueo';
+}
 const rnd = n => crypto.getRandomValues(new Uint8Array(n));
 const toHex = b => Array.from(b).map(x => x.toString(16).padStart(2, '0')).join('');
 const fromHex = h => Uint8Array.from(h.match(/../g).map(x => parseInt(x, 16)));
@@ -1083,6 +1091,7 @@ async function bootLock(auto = true){
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById('screen-lock').classList.add('active');
   document.getElementById('tabbar').classList.add('hidden');
+  if (isNoLock()) { enterApp(); return; }
   if (!hasPin()) { lockView('Setup'); return; }
   lockView('Unlock');
   document.getElementById('pinIn').value = ''; document.getElementById('pinErr').textContent = '';
@@ -1115,6 +1124,7 @@ async function tryFp(auto = false){
 }
 async function enterApp(){
   unlocked = true;
+  updateLockButtons();
   await loadAll();
   document.getElementById('tabbar').classList.remove('hidden');
   showTab('cal');
@@ -1125,9 +1135,16 @@ document.getElementById('btnSavePin').onclick = async () => {
   const err = document.getElementById('pinSetupErr');
   if (!/^\d{4,6}$/.test(a)) { err.textContent = 'El PIN debe tener entre 4 y 6 números.'; return; }
   if (a !== b) { err.textContent = 'Los PIN no coinciden.'; return; }
+  localStorage.removeItem(K_NOLOCK);
   await savePin(a); err.textContent = '';
   document.getElementById('pinNew').value = document.getElementById('pinNew2').value = '';
   if (await fpAvailable()) lockView('Offer'); else enterApp();
+};
+document.getElementById('btnNoLock').onclick = () => {
+  localStorage.removeItem(K_SALT); localStorage.removeItem(K_HASH); localStorage.removeItem(K_CRED);
+  localStorage.setItem(K_NOLOCK, '1');
+  document.getElementById('pinSetupErr').textContent = '';
+  enterApp();
 };
 document.getElementById('btnEnableFp').onclick = async () => {
   try { await registerFp(); toast('Huella activada'); } catch(e){ alert('No se pudo activar la huella en este dispositivo. Puedes seguir usando el PIN.'); }
@@ -1145,13 +1162,16 @@ document.getElementById('pinIn').addEventListener('keydown', e => { if (e.key ==
 document.getElementById('btnFp').onclick = () => tryFp(false);
 document.getElementById('btnLock').onclick = () => bootLock(false);
 document.getElementById('btnResetPin').onclick = () => {
-  if (!confirm('¿Cambiar el PIN? Tendrás que crear uno nuevo (los datos no se borran).')) return;
+  if (isNoLock()) { localStorage.removeItem(K_NOLOCK); setSetting('fpNoAsk', false); bootLock(false); return; }
+  if (!confirm('¿Cambiar el PIN? Podrás crear uno nuevo o elegir entrar sin bloqueo (los datos no se borran).')) return;
   localStorage.removeItem(K_SALT); localStorage.removeItem(K_HASH); localStorage.removeItem(K_CRED); bootLock();
 };
 let _toastedFp = false;
 function toastOnce(m){ if (_toastedFp) return; _toastedFp = true; toast(m); }
 async function updateFpToggle(){
   const b = document.getElementById('btnFpToggle');
+  if (isNoLock()) { b.style.display = 'none'; return; }
+  b.style.display = '';
   const av = await fpAvailable();
   if (!av) { b.textContent = '🔒 Huella no disponible'; b.disabled = true; b.title = fpWhyNot(); toastOnce(fpWhyNot()); return; }
   b.disabled = false;

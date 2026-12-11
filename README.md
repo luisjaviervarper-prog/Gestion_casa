@@ -8,11 +8,12 @@ App (PWA) para llevar las horas de la limpieza de casa: calendario por colores, 
 2. En el repositorio: **Settings → Pages → Branch: main / (root) → Save**.
 3. Abre en el móvil `https://<tu-usuario>.github.io/gestion-casa/` y usa **Añadir a pantalla de inicio**.
 
-## Entrar con huella
+## Entrar con huella (o sin bloqueo)
 La huella (o Face ID) solo funciona abriendo la app desde su dirección https (GitHub Pages), no abriendo el archivo directamente, y el móvil debe tener huella/cara configurada en el bloqueo de pantalla.
 - Al crear el PIN, o la primera vez que entras con el PIN, la app ofrece activar la huella. También desde **Ajustes → Seguridad**.
 - Android: la huella se pide sola al abrir la app. iPhone: toca el icono de la huella (Safari no deja pedirla sin tocar la pantalla).
 - Si cambias de móvil o borras las huellas del sistema, vuelve a activarla en Ajustes.
+- Si no quieres ninguna protección, en la pantalla de crear el PIN pulsa **🚪 Entrar sin PIN ni huella**: la app se abrirá siempre directamente. Para volver a protegerla: **Ajustes → Seguridad → Activar PIN / huella**.
 
 ## Datos
 Todo se guarda en el propio móvil (IndexedDB), sin servidor. En **Ajustes → Copia de seguridad**:
